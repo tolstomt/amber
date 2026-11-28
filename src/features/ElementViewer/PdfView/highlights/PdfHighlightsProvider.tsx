@@ -54,7 +54,13 @@ export default function PdfHighlightsProvider({
 				if (cancelled) return;
 				const stored = parseStoredHighlights(highlightsJson);
 				// Keeps highlights made while loading.
-				setHighlights(current => [...stored, ...current]);
+				setHighlights(current => {
+					const savedIds = new Set(stored.map(item => item.id));
+					return [
+						...stored,
+						...current.filter(item => !savedIds.has(item.id)),
+					];
+				});
 				setLoaded(stored);
 			})
 			.catch((error: unknown) => {
@@ -71,6 +77,7 @@ export default function PdfHighlightsProvider({
 
 	useEffect(() => {
 		if (!loaded || !changedRef.current) return;
+		changedRef.current = false;
 		const highlightsJson = serializeHighlights(highlights);
 		saveQueueRef.current = saveQueueRef.current
 			.then(() =>
@@ -84,11 +91,17 @@ export default function PdfHighlightsProvider({
 			);
 	}, [highlights, loaded, learningAssetId]);
 
-	const addHighlights = useCallback((added: PdfHighlightAnnotation[]) => {
-		if (added.length === 0) return;
-		changedRef.current = true;
-		setHighlights(current => [...current, ...added]);
-	}, []);
+	const addHighlights = useCallback(
+		(added: PdfHighlightAnnotation[], alreadySaved = false) => {
+			if (added.length === 0) return;
+			if (!alreadySaved) changedRef.current = true;
+			setHighlights(current => {
+				const ids = new Set(current.map(item => item.id));
+				return [...current, ...added.filter(item => !ids.has(item.id))];
+			});
+		},
+		[],
+	);
 	const removeHighlights = useCallback((ids: string[]) => {
 		if (ids.length === 0) return;
 		const removed = new Set(ids);

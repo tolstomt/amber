@@ -31,6 +31,7 @@ import {
 	FILE_FORMATS_ACCEPT,
 	SUPPORTED_FORMATS_ALL,
 } from "../utils/fileFormats";
+import { pdfFormat } from "../pdf/format";
 import { PdfProgress } from "../pdf/extract";
 import { ImportContext } from "../utils/importContext";
 import { openImportedElement } from "../utils/openImportedElement";
@@ -198,8 +199,24 @@ function ImportModal() {
 
 			if (!result.ok) {
 				// Keep only what's left, so a retry doesn't import anything twice.
-				setItems(toImport.slice(index));
-				setPhase({ kind: "error", key: item.key, error: result.error });
+				const remaining = toImport.slice(index);
+				if (result.error.pdf) {
+					remaining[0] = {
+						kind: "file",
+						key: item.key,
+						...result.error.pdf,
+						format: pdfFormat,
+						extractPdf: true,
+					};
+					setPhase({ kind: "idle" });
+				} else {
+					setPhase({
+						kind: "error",
+						key: item.key,
+						error: result.error,
+					});
+				}
+				setItems(remaining);
 				if (placed > 0) priority.advance(ctx.priorityPosition, placed);
 				if (lastCreated)
 					await openImportedElement(dispatch, navigate, lastCreated);

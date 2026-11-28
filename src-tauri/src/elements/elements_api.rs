@@ -129,13 +129,30 @@ pub async fn create_learning_asset(
 pub async fn create_extract(
     injector: State<'_, Arc<Injector>>,
     dto: CreateExtractDto,
+    pdf_annotation: Option<serde_json::Value>,
 ) -> Result<(), ApiError> {
     let scope = injector.start_scope();
+    let parent = dto.meta.parent;
     scope
         .resolve::<dyn ElementCreationService>()
         .await
         .create_extract(dto)
         .await?;
+    // Keep a captured figure and its source region in the same transaction.
+    if let Some(annotation) = pdf_annotation {
+        let Some(ElementId::LearningAsset(id)) = parent else {
+            return Err(ApiError::new(
+                "A PDF capture needs a learning asset parent.".into(),
+            ));
+        };
+        let assets = scope.resolve::<dyn LearningAssetRepository>().await;
+        let stored = assets.get_pdf_highlights(id).await?;
+        let mut highlights: Vec<serde_json::Value> = serde_json::from_str(&stored)?;
+        highlights.push(serde_json::json!({ "annotation": annotation }));
+        assets
+            .update_pdf_highlights(id, serde_json::to_string(&highlights)?)
+            .await?;
+    }
     scope.save_changes().await?;
     Ok(())
 }
