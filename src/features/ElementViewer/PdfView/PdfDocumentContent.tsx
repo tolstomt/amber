@@ -154,7 +154,12 @@ function PdfReader() {
 							/>
 						</>
 					}>
-					{page => <PdfPage pageIndex={page.pageIndex} />}
+					{page => (
+						<PdfPage
+							pageIndex={page.pageIndex}
+							draftRects={draft.regionsByPage.get(page.pageIndex)}
+						/>
+					)}
 				</Stage>
 			</PdfContextMenu>
 			<FindInPageBar />

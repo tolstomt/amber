@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { notifications } from "@mantine/notifications";
 import useAppDispatch from "../../../../hooks/useAppDispatch";
 import { createExtractAction } from "../../../../stores/elements/elementsActions";
@@ -84,7 +84,20 @@ export function usePdfExtractDraft() {
 		});
 	}
 
+	const regionsByPage = useMemo(() => {
+		const byPage = new Map<number, PageRect[]>();
+		for (const piece of pieces) {
+			for (const { pageIndex, rect } of piece.regions) {
+				const page = byPage.get(pageIndex);
+				if (page) page.push(rect);
+				else byPage.set(pageIndex, [rect]);
+			}
+		}
+		return byPage;
+	}, [pieces]);
+
 	return {
+		regionsByPage,
 		add,
 		finish,
 		busy,
