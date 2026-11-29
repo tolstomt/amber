@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
 	ActionIcon,
 	Divider,
@@ -32,9 +32,10 @@ import { usePdfCore } from "../core/pdfCoreContext";
 
 interface PdfToolbarProps {
 	pinned: boolean;
+	draftActions?: ReactNode;
 }
 
-export default function PdfToolbar({ pinned }: PdfToolbarProps) {
+export default function PdfToolbar({ pinned, draftActions }: PdfToolbarProps) {
 	const interaction = useInteraction();
 	const capturing = useInteractionState(
 		state => state.activeToolId === SNAPSHOT_TOOL,
@@ -132,6 +133,7 @@ export default function PdfToolbar({ pinned }: PdfToolbarProps) {
 						</ActionIcon>
 					</AppTooltip>
 				)}
+				{draftActions}
 				<Group gap={4} wrap="nowrap">
 					<TextInput
 						size="xs"

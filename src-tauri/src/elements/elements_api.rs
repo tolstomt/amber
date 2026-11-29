@@ -148,7 +148,15 @@ pub async fn create_extract(
         let assets = scope.resolve::<dyn LearningAssetRepository>().await;
         let stored = assets.get_pdf_highlights(id).await?;
         let mut highlights: Vec<serde_json::Value> = serde_json::from_str(&stored)?;
-        highlights.push(serde_json::json!({ "annotation": annotation }));
+        let annotations = match annotation {
+            serde_json::Value::Array(regions) => regions,
+            region => vec![region],
+        };
+        highlights.extend(
+            annotations
+                .into_iter()
+                .map(|region| serde_json::json!({ "annotation": region })),
+        );
         assets
             .update_pdf_highlights(id, serde_json::to_string(&highlights)?)
             .await?;
