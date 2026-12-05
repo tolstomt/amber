@@ -4,12 +4,26 @@ Continue in the Windows workspace at `C:\Users\tolst\Documents\CODE\AMBER`. Cust
 
 ## Releases and branches
 
-| Local tag | Source commit | Changes included |
-|---|---|---|
-| `v0.25.0.01MT` | `fa2750a9` | PDF area capture as a source-linked image extract and a Keep as PDF option for URL imports |
-| `v0.25.0.02MT` | `c9391f8c` | Also preserves Wikipedia Parsoid equations during import |
-| `v0.25.0.03MT` | `51a72ce0` | Also collects multiple PDF passages and figures into one extract, with a Source regions menu |
-| `v0.25.0.04MT` | `4571fb26` | Also keeps previously collected regions visibly highlighted while drafting |
+### v0.26.0 integration, December 5, 2026
+
+`codex/snapshot-custom-features-20261205` at `c24eab79` preserves the previously uncommitted rich-text collection work, tests and handoff. The old stable branch and MT release tags are unchanged. `codex/integrate-v0.26.0-custom-features` merges that complete custom history with upstream `v0.26.0` (`6fb0cfe7`). This is an integration branch, not a packaged MT release.
+
+All six textual conflicts are resolved. Extract creation keeps upstream's immediate write scope and the custom atomic PDF-source-region save. HTML imports keep code-language and math preprocessing alongside the PDF URL choices and downloaded-byte reuse. Math normalization and its regression tests use the expanded upstream implementation. A PDF waiting for an import choice in the background now reports the choice without a red failure notification.
+
+Validation: TypeScript and the frontend production build passed; full ESLint passed, followed by checks of the final edited files. The integration regression run passed 646 tests across 90 files (imports, ElementViewer, highlight plugin and sync refresh), including editor replacement during rich-text collection and reopening background PDF choices. Rust formatting and `cargo clippy --all-targets --features wry` passed; Clippy reports upstream's unused `markdown` and `prost-types` manifest dependencies.
+
+Rust compiled successfully. The GNU Windows test executable initially failed to launch because it lacked a Common Controls v6 manifest (`comctl32.dll!TaskDialogIndirect`). Embedding that manifest in the generated test executable, with `target/debug` on PATH for WebView2Loader.dll, allowed its suite to run: 1,158 passed, 7 ignored, 1 failed. The failure is `test_utils::tests::create_file_backed_test_injector_injector_dropped_removes_its_directory` (`src-tauri/src/test_utils.rs`), which also fails alone on Windows; this file is identical to upstream v0.26.0. It expects immediate deletion of a file-backed SQLite directory after dropping the injector. The pure injector crates' tests passed (3 tests plus their empty doc-test suites). The manifest workaround modifies only disposable target artifacts, not repository source. The integration therefore does not have a fully passing Windows Rust suite.
+
+The native walkthrough used a debug build with identifier `dev.amberapp.integration20261205`, a separate empty `amber.dev.db`, and no sign-in. Neither the live stable database nor existing standalone binaries were used. Vite development mode could not boot PDFium's worker from the shared outer `node_modules`; serving the built frontend with `vite preview --host 127.0.0.1 --port 1420` worked. The repository fixture `src-tauri/tests/fixtures/example.pdf` rendered, a text passage and captured crop were collected into one extract, reopening showed both text and image, and Origin → Derived from exposed two separate source-region entries. Rich-text Add to extract saved a child and Finish collecting ended collection. This was a smoke test, not full rotated-page, cross-device sync, cancellation or performance validation. The isolated app was closed afterward.
+
+No Windows release executable or installer was produced. The integration includes upstream schema 0020; do not launch it against the installed v0.25.0/schema-0019 profile. Keep the release-policy version check and fresh backup gate before any future release build or stable-profile upgrade.
+
+| Local tag      | Source commit | Changes included                                                                             |
+| -------------- | ------------- | -------------------------------------------------------------------------------------------- |
+| `v0.25.0.01MT` | `fa2750a9`    | PDF area capture as a source-linked image extract and a Keep as PDF option for URL imports   |
+| `v0.25.0.02MT` | `c9391f8c`    | Also preserves Wikipedia Parsoid equations during import                                     |
+| `v0.25.0.03MT` | `51a72ce0`    | Also collects multiple PDF passages and figures into one extract, with a Source regions menu |
+| `v0.25.0.04MT` | `4571fb26`    | Also keeps previously collected regions visibly highlighted while drafting                   |
 
 The latest standalone is `standalone\v0.25.0.04MT\Amber.exe` in the outer workspace. Keep `WebView2Loader.dll` beside it. The Windows executable reports `0.25.0` internally. Use the `MT` release label for the folder and tag. The next custom release on this upstream baseline is `v0.25.0.05MT`.
 

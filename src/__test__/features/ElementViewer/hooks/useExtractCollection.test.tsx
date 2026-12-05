@@ -41,6 +41,40 @@ function target(content: string): AnyElementDto {
 }
 
 describe("useExtractCollection", () => {
+	it("Should keep collecting into the saved extract when the source editor is replaced during a save", async () => {
+		// Arrange
+
+		const { result, rerender } = renderHook(() =>
+			useExtractCollection({ type: "learningAsset", id: "article" }),
+		);
+		const oldEditor = selection("First");
+		const link = vi.spyOn(oldEditor, "dispatchCommand");
+		vi.mocked(createExtract).mockImplementationOnce(async () => {
+			oldEditor.setRootElement(null);
+		});
+		vi.mocked(getElementById).mockResolvedValueOnce(
+			target(htmlToLexicalJson("<p>First</p>")),
+		);
+
+		// Act
+
+		await act(() => result.current.add(oldEditor));
+		const id = result.current.collection!.id;
+		const warning = result.current.linkWarning;
+		rerender();
+		await act(() => result.current.add(selection("After refresh")));
+
+		// Assert
+
+		expect(link).not.toHaveBeenCalled();
+		expect(warning).toContain("source changed or closed");
+		expect(createExtract).toHaveBeenCalledTimes(1);
+		expect(result.current.collection).toEqual({ id, count: 2 });
+		const saved = vi.mocked(updateExtract).mock.calls[0][0];
+		expect(saved.id).toBe(id);
+		expect(saved.content).toMatch(/First.*After refresh/);
+	});
+
 	it("Should append to an empty extract when its existing content has been cleared", async () => {
 		// Arrange
 		const { result } = renderHook(() =>
