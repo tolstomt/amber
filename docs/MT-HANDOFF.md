@@ -20,6 +20,16 @@ The native walkthrough used a debug build with identifier `dev.amberapp.integrat
 
 No Windows release executable or installer was produced. The integration includes upstream schema 0020; do not launch it against the installed v0.25.0/schema-0019 profile. Keep the release-policy version check and fresh backup gate before any future release build or stable-profile upgrade.
 
+### Permanent Windows test launch and release validation
+
+The Windows GNU build now compiles `src-tauri/windows-app-manifest.xml` with the existing MinGW `windres` and links it into the app and library test harness. Tauri continues to supply the other application resources. No new dependency or post-build binary patch is used. An ordinary rebuilt `cargo test --workspace --features wry` passed 1,159 app tests and 3 injector tests, with 7 ignored and all documentation-test targets passing. Formatting and Clippy passed, retaining the two existing unused-dependency warnings. The frontend was rebuilt successfully with TypeScript and Vite.
+
+The installed baseline was rechecked: upstream Amber is now 0.26.0 and the live database is already schema 0020. A fresh database/WAL/SHM safety backup was created under the stable profile's backups directory, with copied-file hashes verified. The release branch has exactly the upstream v0.26.0 migrations. The live database was not used by the validation app.
+
+Native checks used a synthetic three-page PDF in the isolated debug profile. Cancel draft removed the blue overlay and created no child. A passage from page 1, a captured vector figure from page 2 and a passage from page 3 stayed collected after reducing zoom from 100% to 75% and returning to page 1. Finish saved one extract in that order; reopening showed both passages and the figure. Origin exposed separate Page 1, Page 2 and Page 3 source-region entries, and the final entry revealed the page-3 passage. The isolated app was closed afterward.
+
+A historical schema-0019 backup copy was opened by the real debug app with sync disabled and upgraded to 0020. SQLite integrity passed. Fourteen checked domain tables matched exactly; the app session changed one learning-asset reading-position field while preserving all content and row counts. Running migration 0020 alone against a separate fresh copy preserved all 15 checked domain tables by row digest. Restoration to a new disposable file was byte-identical to the normalized schema-0019 baseline and passed integrity checks. The isolated profile's original settings were restored. Private validation databases and reports remain under `.git/release-validation`, outside Git history.
+
 | Local tag      | Source commit | Changes included                                                                             |
 | -------------- | ------------- | -------------------------------------------------------------------------------------------- |
 | `v0.25.0.01MT` | `fa2750a9`    | PDF area capture as a source-linked image extract and a Keep as PDF option for URL imports   |
