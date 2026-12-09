@@ -114,7 +114,7 @@ async function renderOpenedModal(currentElement: AnyElementDto | null = null) {
 				virtualKeyboardSuppressed: false,
 				pendingFocus: null,
 				readPointSource: null,
-				markSlots: null,
+				openMarks: null,
 				mainScrollPinned: true,
 				headroomOverride: null,
 				pendingTreeReveal: null,
@@ -150,6 +150,11 @@ async function closeDuringImport() {
 	await screen.findByText("Importing…");
 	fireEvent.click(screen.getByRole("button", { name: "Close" }));
 	return { store, finish: pending.resolve };
+}
+
+/** A staged item's name and the status line under it. */
+function itemRow(name: string): HTMLElement {
+	return screen.getByText(name).parentElement!;
 }
 
 function shownNotifications() {
@@ -356,6 +361,51 @@ describe("ImportModal", () => {
 		});
 	});
 
+	it("Should keep successful rows and reuse the PDF when a batch needs a PDF choice", async () => {
+		// Arrange
+
+		const file = pdfFile("download.pdf");
+		const sourceUrl = "https://example.org/download.pdf";
+		vi.mocked(runUrlImport).mockResolvedValueOnce({
+			ok: false,
+			error: { kind: "pdf-options", file, sourceUrl },
+		});
+		await renderOpenedModal();
+		pasteFiles(screen.getByPlaceholderText("Paste a link or content"), [
+			pdfFile("first.pdf"),
+		]);
+		pasteText(
+			screen.getByPlaceholderText("Paste another link or content"),
+			sourceUrl,
+		);
+
+		// Act
+
+		fireEvent.click(screen.getByRole("button", { name: "Import 2 items" }));
+		await screen.findByText("download.pdf");
+		expect(
+			within(itemRow("first.pdf")).getByText("Imported"),
+		).toBeVisible();
+		fireEvent.click(
+			within(itemRow("download.pdf").parentElement!).getByText(
+				"Keep as PDF",
+			),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Import" }));
+
+		// Assert
+
+		await waitFor(() => expect(runFileImport).toHaveBeenCalledTimes(2));
+		expect(runUrlImport).toHaveBeenCalledOnce();
+		expect(runFileImport).toHaveBeenLastCalledWith(
+			file,
+			expect.anything(),
+			false,
+			expect.any(Function),
+			sourceUrl,
+		);
+	});
+
 	it("Should reuse the downloaded PDF and its resolved source when a scan is kept after conversion fails", async () => {
 		// Arrange
 		const file = pdfFile("scan.pdf");
@@ -487,12 +537,13 @@ describe("ImportModal", () => {
 		});
 	});
 
-	it("Should keep only the failed and remaining items when an item fails", async () => {
+	it("Should carry on past a failed item and mark what each item became when an item fails", async () => {
 		// Arrange
 
 		vi.mocked(runFileImport)
 			.mockResolvedValueOnce(created("first-id"))
-			.mockResolvedValueOnce(NO_TEXT_LAYER);
+			.mockResolvedValueOnce(NO_TEXT_LAYER)
+			.mockResolvedValueOnce(created("third-id"));
 		await renderOpenedModal();
 		pasteFiles(screen.getByPlaceholderText("Paste a link or content"), [
 			pdfFile("first.pdf"),
@@ -507,13 +558,195 @@ describe("ImportModal", () => {
 		// Assert
 
 		expect(
-			await screen.findByText(
+			await within(itemRow("second.pdf")).findByText(
 				"This PDF has no selectable text. Choose Keep as PDF to read or capture it.",
 			),
 		).toBeInTheDocument();
-		expect(screen.queryByText("first.pdf")).not.toBeInTheDocument();
-		expect(screen.getByText("second.pdf")).toBeInTheDocument();
-		expect(screen.getByText("third.pdf")).toBeInTheDocument();
+		expect(runFileImport).toHaveBeenCalledTimes(3);
+		expect(
+			within(itemRow("first.pdf")).getByText("Imported"),
+		).toBeVisible();
+		expect(
+			within(itemRow("third.pdf")).getByText("Imported"),
+		).toBeVisible();
+		expect(screen.getByRole("button", { name: "Import" })).toBeEnabled();
+	});
+
+	it("Should show an item's progress on its row while it imports", async () => {
+		// Arrange
+
+		const pending = deferred<Awaited<ReturnType<typeof runFileImport>>>();
+		vi.mocked(runFileImport).mockImplementationOnce(
+			(_file, _ctx, _extract, onProgress) => {
+				onProgress?.({ done: 3, total: 10 });
+				return pending.promise;
+			},
+		);
+		await renderOpenedModal();
+		pasteFiles(screen.getByPlaceholderText("Paste a link or content"), [
+			pdfFile("article.pdf"),
+		]);
+
+		// Act
+
+		fireEvent.click(screen.getByRole("button", { name: "Import" }));
+
+		// Assert
+
+		const row = itemRow("article.pdf");
+		expect(await within(row).findByText("Importing… 3/10")).toBeVisible();
+		expect(
+			within(row).getByRole("progressbar", { name: "Import progress" }),
+		).toHaveAttribute("aria-valuenow", "30");
+		await act(async () => pending.resolve(created("article-id")));
+	});
+
+	it("Should lock the fields and offer to hide the modal while importing", async () => {
+		// Arrange
+
+		const pending = deferred<Awaited<ReturnType<typeof runFileImport>>>();
+		vi.mocked(runFileImport).mockReturnValueOnce(pending.promise);
+		await renderOpenedModal();
+		pasteFiles(screen.getByPlaceholderText("Paste a link or content"), [
+			pdfFile("article.pdf"),
+		]);
+
+		// Act
+
+		fireEvent.click(screen.getByRole("button", { name: "Import" }));
+
+		// Assert
+
+		await within(itemRow("article.pdf")).findByText("Importing…");
+		expect(screen.getByRole("combobox", { name: "Tags" })).toBeDisabled();
+		expect(
+			screen.queryByRole("button", { name: "Remove article.pdf" }),
+		).not.toBeInTheDocument();
+		expect(
+			screen.queryByPlaceholderText("Paste another link or content"),
+		).not.toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Hide" })).toBeVisible();
+		await act(async () => pending.resolve(created("article-id")));
+	});
+
+	it("Should import only the failed items when Import is clicked again after a failure", async () => {
+		// Arrange
+
+		vi.mocked(runFileImport)
+			.mockResolvedValueOnce(created("first-id"))
+			.mockResolvedValueOnce(NO_TEXT_LAYER);
+		await renderOpenedModal();
+		pasteFiles(screen.getByPlaceholderText("Paste a link or content"), [
+			pdfFile("first.pdf"),
+			pdfFile("second.pdf"),
+		]);
+		fireEvent.click(screen.getByRole("button", { name: "Import 2 items" }));
+		await screen.findByText(
+			"This PDF has no selectable text. Choose Keep as PDF to read or capture it.",
+		);
+		vi.mocked(runFileImport).mockClear();
+
+		// Act
+
+		fireEvent.click(screen.getByRole("button", { name: "Import" }));
+
+		// Assert
+
+		await waitFor(() => {
+			expect(runFileImport).toHaveBeenCalledOnce();
+		});
+		expect(vi.mocked(runFileImport).mock.calls[0][0].name).toBe(
+			"second.pdf",
+		);
+	});
+
+	it("Should forget a failed item's error when it's removed and added again", async () => {
+		// Arrange
+
+		vi.mocked(runFileImport).mockResolvedValueOnce(NO_TEXT_LAYER);
+		const file = pdfFile("article.pdf");
+		await renderOpenedModal();
+		pasteFiles(screen.getByPlaceholderText("Paste a link or content"), [
+			file,
+		]);
+		fireEvent.click(screen.getByRole("button", { name: "Import" }));
+		await screen.findByText(
+			"This PDF has no selectable text. Choose Keep as PDF to read or capture it.",
+		);
+		fireEvent.click(
+			screen.getByRole("button", { name: "Remove article.pdf" }),
+		);
+
+		// Act
+
+		pasteFiles(screen.getByPlaceholderText("Paste a link or content"), [
+			file,
+		]);
+
+		// Assert
+
+		expect(
+			screen.queryByText(
+				"This PDF has no selectable text. Choose Keep as PDF to read or capture it.",
+			),
+		).not.toBeInTheDocument();
+		expect(within(itemRow("article.pdf")).getByText("PDF")).toBeVisible();
+	});
+
+	it("Should stage an imported item again when it's added after another item failed", async () => {
+		// Arrange
+
+		vi.mocked(runFileImport)
+			.mockResolvedValueOnce(created("first-id"))
+			.mockResolvedValueOnce(NO_TEXT_LAYER);
+		const first = pdfFile("first.pdf");
+		await renderOpenedModal();
+		pasteFiles(screen.getByPlaceholderText("Paste a link or content"), [
+			first,
+			pdfFile("second.pdf"),
+		]);
+		fireEvent.click(screen.getByRole("button", { name: "Import 2 items" }));
+		await screen.findByText(
+			"This PDF has no selectable text. Choose Keep as PDF to read or capture it.",
+		);
+
+		// Act
+
+		pasteFiles(
+			screen.getByPlaceholderText("Paste another link or content"),
+			[first],
+		);
+
+		// Assert
+
+		expect(
+			within(itemRow("first.pdf")).queryByText("Imported"),
+		).not.toBeInTheDocument();
+		expect(
+			screen.getByRole("button", { name: "Import 2 items" }),
+		).toBeEnabled();
+	});
+
+	it("Should import each item once when Import is clicked twice in a row", async () => {
+		// Arrange
+
+		const { store } = await renderOpenedModal();
+		pasteFiles(screen.getByPlaceholderText("Paste a link or content"), [
+			pdfFile("article.pdf"),
+		]);
+		const importButton = screen.getByRole("button", { name: "Import" });
+
+		// Act
+
+		fireEvent.click(importButton);
+		fireEvent.click(importButton);
+
+		// Assert
+
+		await waitFor(() => {
+			expect(isModalOpened(store)).toBe(false);
+		});
+		expect(runFileImport).toHaveBeenCalledOnce();
 	});
 
 	it("Should give each item the next priority position when several are imported", async () => {

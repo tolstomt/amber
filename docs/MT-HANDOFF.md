@@ -4,6 +4,20 @@ Continue in the Windows workspace at `C:\Users\tolst\Documents\CODE\AMBER`. Cust
 
 ## Releases and branches
 
+### v0.27.0 source integration, December 9, 2026
+
+The current integration branch is `codex/integrate-v0.27.0-custom-features`, based on the complete v0.26.0.01MT custom history and merged with upstream `v0.27.0` (`c9bd378d93445c8340f61223275cd6322f6d4aac`). The previous release branch, tag and packaged binaries remain available unchanged.
+
+The import modal and its tests were the two conflicted files. The resolution retains upstream's per-item progress, continuing past failures and retrying only pending items, together with the custom PDF import choice, downloaded-file/source-URL reuse and neutral background choice notification. A mixed-batch regression checks that completed rows remain done while a PDF choice is pending and that the retry reuses the downloaded file. The custom PDF draft, capture, highlights, source-region navigation, atomic annotation save and rich-text Add to extract remain in the integrated source.
+
+`build.rs` now watches `migrations/`, so Cargo regenerates the disposable SQLx compile-time `temp.db` after schema changes. Without that dependency, the first build reused schema 0020 and query macros could not see v0.27.0's columns and recall tables. The permanent Windows test manifest and explicit SQLite test-pool shutdown fixes remain intact.
+
+The full frontend run covered 2,150 tests across 309 files: 2,147 passed, and its three failures were the new regression's initial row selector and two existing UTC-fixture assumptions in due-date tests on this Windows timezone. All three were corrected and the affected files rerun: the import modal's complete 31-test run and both date-test files' 14 tests pass. Date fixtures now use local calendar dates, preserving the intended assertions without changing application behavior. TypeScript, the frontend production build, ESLint and Rust formatting/Clippy pass; Clippy retains the two existing unused-dependency warnings.
+
+The rebuilt ordinary `cargo test --workspace --features wry` passed 1,241 app tests and 3 injector tests, with 7 ignored and no failures. Documentation-test targets passed. The migration tree exactly matches upstream v0.27.0. Desktop interaction and database upgrade/rollback checks from v0.26.0.01MT have not been repeated for this source integration.
+
+Upstream v0.27.0 adds migration 0021. This is a source integration, with no v0.27.0 MT executable, installer or release tag produced. No live collection was opened or migrated. Recheck the installed stable version and perform the release-policy backup gate before building or launching a local Windows release; the previous recorded baseline was v0.26.0/schema 0020.
+
 ### v0.26.0 integration, December 5, 2026
 
 `codex/snapshot-custom-features-20261205` at `c24eab79` preserves the previously uncommitted rich-text collection work, tests and handoff. The old stable branch and MT release tags are unchanged. `codex/integrate-v0.26.0-custom-features` merges that complete custom history with upstream `v0.26.0` (`6fb0cfe7`). The integrated code and subsequent Windows fixes are packaged as `v0.26.0.01MT` below.

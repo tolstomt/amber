@@ -31,6 +31,8 @@ vi.mock(
 	import("../../../../api/bibliographicalSources/api/bibliographicalSourcesApi"),
 );
 
+const INITIAL_DUE = new Date(2026, 0, 1, 12).toISOString();
+
 const profile: StudyProfileDto = {
 	id: "profile-1",
 	createdAt: "2024-01-01T00:00:00Z",
@@ -41,9 +43,16 @@ const profile: StudyProfileDto = {
 	fsrsParams: [],
 	learningSteps: [],
 	relearningSteps: [],
-	initialIntervalMultiplier: 1.2,
-	initialIntervalDays: 1,
-	minIntervalDays: 1,
+	learningAssetSchedule: {
+		initialIntervalMultiplier: 1.2,
+		initialIntervalDays: 1,
+		minIntervalDays: 1,
+	},
+	extractSchedule: {
+		initialIntervalMultiplier: 1.2,
+		initialIntervalDays: 1,
+		minIntervalDays: 1,
+	},
 	maximumIntervalDays: 36500,
 	newCardsPerDay: 20,
 	leechThreshold: 8,
@@ -51,6 +60,9 @@ const profile: StudyProfileDto = {
 	cardInitialIntervalDays: 1,
 	buryNewSiblings: false,
 	buryReviewSiblings: false,
+	recallEnabled: true,
+	recallHeadingLevel: 2,
+	recallMinWords: 200,
 	priorityInheritancePolicy: {
 		placement: { type: "aboveParent" },
 		ceilingPercentile: null,
@@ -109,7 +121,7 @@ function makeDetails(
 		cardReview: null,
 		learningAssetReview: {
 			elementId: { type: "learningAsset", id: "asset-1" },
-			due: "2026-01-01T00:00:00.000Z",
+			due: INITIAL_DUE,
 			intervalDays: 1,
 			lastReviewed: null,
 			finishedAt: null,
@@ -209,7 +221,7 @@ describe("ElementInfoPanel", () => {
 
 		// Assert
 
-		const current = toDateInputValue("2026-01-01T00:00:00.000Z")!;
+		const current = toDateInputValue(INITIAL_DUE)!;
 		const next = `2026-01-15${current.slice(10)}`;
 		await waitFor(() => {
 			expect(setElementDue).toHaveBeenCalledWith(

@@ -3,6 +3,7 @@ use std::{env, fs, path::PathBuf, process::Command, str::FromStr};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 
 fn main() {
+    println!("cargo:rerun-if-changed=migrations/");
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
